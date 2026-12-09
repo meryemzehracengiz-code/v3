@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BütçePro — Akıllı Finans ve Bütçe Takibi</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior-y: none;
+      overflow-x: hidden;
+    }
+    button, a, input, select {
+      touch-action: manipulation;
+    }
+    /* Yatay kaydırılabilir iki sayfa yapısı */
+    .swipe-container {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .swipe-container::-webkit-scrollbar {
+      display: none;
+    }
+    .swipe-page {
+      flex: 0 0 100%;
+      width: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spin 0.8s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+  <!-- Bildirim Kutusu (Toast / alert() yerine) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Özel Onay Modalı (confirm() yerine) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-sm shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-bold text-slate-900 dark:text-white mb-2">İşlemi Onayla</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6">Bu kaydı silmek istediğinize emin misiniz?</p>
+      <div class="flex gap-3">
+        <button type="button" id="confirm-cancel" class="flex-1 py-3 px-4 rounded-2xl font-semibold text-sm bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer">
+          Vazgeç
+        </button>
+        <button type="button" id="confirm-ok" class="flex-1 py-3 px-4 rounded-2xl font-semibold text-sm bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-600/20 transition cursor-pointer">
+          Evet, Sil
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- İşlem Düzenleme Modalı -->
+  <div id="edit-tx-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-md shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-900 dark:text-white">İşlemi Düzenle</h3>
+        <button type="button" id="close-edit-modal" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <form id="edit-tx-form" class="space-y-3.5">
+        <input type="hidden" id="edit-tx-id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-tx-type" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">İşlem Türü</label>
+            <select id="edit-tx-type" class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold">
+              <option value="expense">Gider (-)</option>
+              <option value="income">Gelir (+)</option>
+            </select>
+          </div>
+          <div>
+            <label for="edit-tx-amount" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Tutar (₺)</label>
+            <input type="number" id="edit-tx-amount" step="0.01" min="0.01" required class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-tx-category" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Kategori</label>
+            <select id="edit-tx-category" class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium">
+              <option value="Market/Gıda">🛒 Market / Gıda</option>
+              <option value="Faturalar">⚡ Faturalar</option>
+              <option value="Ulaşım">🚌 Ulaşım</option>
+              <option value="Yeme-İçme">🍽️ Yeme - İçme</option>
+              <option value="Eğlence">🎬 Eğlence</option>
+              <option value="Sağlık">💊 Sağlık</option>
+              <option value="Alışveriş">🛍️ Alışveriş</option>
+              <option value="Maaş/Ek Gelir">💰 Maaş / Ek Gelir</option>
+              <option value="Diğer">📌 Diğer</option>
+            </select>
+          </div>
+          <div>
+            <label for="edit-tx-date" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Tarih</label>
+            <input type="date" id="edit-tx-date" required class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium" />
+          </div>
+        </div>
+        <div>
+          <label for="edit-tx-note" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Açıklama</label>
+          <input type="text" id="edit-tx-note" maxlength="60" class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button type="button" id="cancel-edit-btn" class="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-sm cursor-pointer">İptal</button>
+          <button type="submit" class="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-600/20 cursor-pointer">Değişiklikleri Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 1. GİRİŞ YAP / KAYIT OL EKRANI                            -->
+  <!-- ========================================================= -->
+  <div id="auth-screen" class="min-h-screen flex flex-col justify-center items-center p-4 bg-gradient-to-br from-indigo-50 via-slate-50 to-emerald-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950">
+    <div class="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
+
+      <!-- Logo & Başlık -->
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-lg shadow-indigo-500/30 mb-3">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">BütçePro</h1>
+        <p id="auth-subtitle" class="text-sm text-slate-500 dark:text-slate-400 mt-1">Kişisel aylık bütçe ve günlük harcama asistanın</p>
+      </div>
+
+      <!-- Sekme Geçişi (Giriş Yap / Kayıt Ol) -->
+      <div class="relative z-20 grid grid-cols-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl mb-6" role="tablist">
+        <button type="button" id="tab-login" role="tab" aria-selected="true"
+          class="py-3 text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition cursor-pointer select-none">
+          Giriş Yap
+        </button>
+        <button type="button" id="tab-register" role="tab" aria-selected="false"
+          class="py-3 text-sm font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer select-none">
+          Kayıt Ol
+        </button>
+      </div>
+
+      <!-- Hata Mesajı Alanı -->
+      <div id="auth-error" class="hidden mb-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-start gap-2.5">
+        <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+        </svg>
+        <span id="auth-error-text"></span>
+      </div>
+
+      <!-- Auth Formu -->
+      <form id="auth-form" class="space-y-4" novalidate>
+        <!-- Ad Soyad Alanı (Yalnızca Kayıt Ol modunda görünür) -->
+        <div id="fullname-field-wrapper" class="hidden">
+          <label for="auth-fullname" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ad Soyad</label>
+          <input type="text" id="auth-fullname" autocomplete="name" placeholder="Örn: Ahmet Yılmaz"
+            class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+        </div>
+
+        <div>
+          <label for="auth-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">E-posta Adresi</label>
+          <input type="email" id="auth-email" required autocomplete="email" placeholder="ornek@eposta.com"
+            class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+        </div>
+
+        <div>
+          <label for="auth-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Şifre</label>
+          <div class="relative">
+            <input type="password" id="auth-password" required minlength="6" autocomplete="current-password" placeholder="En az 6 karakter"
+              class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition pr-12" />
+            <button type="button" id="toggle-password" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" aria-label="Şifreyi Göster veya Gizle">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Beni Hatırla -->
+        <div class="flex items-center justify-between pt-0.5">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="remember-me" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 dark:border-slate-700 focus:ring-indigo-500" />
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-400">Oturumumu açık tut</span>
+          </label>
+        </div>
+
+        <button type="submit" id="auth-submit-btn"
+          class="w-full py-3.5 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 mt-2 cursor-pointer">
+          <span id="auth-submit-text">Giriş Yap</span>
+          <span id="auth-spinner" class="hidden w-4 h-4 border-2 border-white/30 border-t-white rounded-full spinner"></span>
+        </button>
+      </form>
+
+      <!-- Hızlı Mod Geçiş Linki -->
+      <div class="mt-5 text-center">
+        <button type="button" id="quick-switch-auth-btn" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline py-2 px-3 cursor-pointer">
+          Hesabın yok mu? <span class="underline">Kayıt Ol</span>
+        </button>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-center">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+          Verileriniz hesabınıza özel olarak şifrelenip saklanır.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 2. ANA UYGULAMA EKRANI                                    -->
+  <!-- ========================================================= -->
+  <div id="app-screen" class="hidden flex-col min-h-screen max-w-2xl mx-auto w-full">
+
+    <!-- Üst Bilgi Çubuğu (Header) -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg border-b border-slate-200/80 dark:border-slate-800 px-4 py-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-sm">
+            ₺
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="font-bold text-base tracking-tight text-slate-900 dark:text-white leading-none">BütçePro</h1>
+              <span id="sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Hesap Aktif
+              </span>
+            </div>
+            <p id="user-display-label" class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">Kullanıcı</p>
+          </div>
+        </div>
+
+        <button type="button" id="logout-btn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/60 text-slate-700 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 text-xs font-semibold transition flex items-center gap-1.5 shrink-0 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+          </svg>
+          <span>Çıkış Yap</span>
+        </button>
+      </div>
+
+      <!-- Ay Seçici & İki Sayfa Sekme Göstergesi -->
+      <div class="mt-3 flex items-center justify-between gap-2">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+          <button type="button" id="prev-month-btn" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer" aria-label="Önceki Ay">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+          </button>
+          <span id="current-month-label" class="px-2.5 text-xs font-bold text-slate-800 dark:text-slate-200 min-w-[105px] text-center">Aralık 2026</span>
+          <button type="button" id="next-month-btn" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer" aria-label="Sonraki Ay">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+          </button>
+        </div>
+
+        <div class="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl flex-1 max-w-[240px]">
+          <button type="button" id="nav-page-1" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition truncate cursor-pointer">
+            Genel Bakış
+          </button>
+          <button type="button" id="nav-page-2" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition truncate cursor-pointer">
+            Analiz & Takvim
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Yatay Kaydırılabilir İki Sayfa Alanı -->
+    <main id="swipe-container" class="swipe-container flex-1">
+
+      <!-- ===================================================== -->
+      <!-- SAYFA 1: BÜTÇE ÖZETİ, HIZLI EKLEME & SON İŞLEMLER    -->
+      <!-- ===================================================== -->
+      <section class="swipe-page p-4 space-y-5 pb-12">
+
+        <!-- Aylık Bütçe Özeti Kartı -->
+        <div class="bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 rounded-3xl p-5 text-white shadow-xl shadow-indigo-600/20">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-indigo-100 text-xs font-medium uppercase tracking-wider">Kalan Bütçe</p>
+              <h2 id="remaining-budget-display" class="text-3xl sm:text-4xl font-extrabold tracking-tight mt-1">₺0,00</h2>
+            </div>
+            <button type="button" id="edit-budget-btn" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-xs font-semibold text-white transition flex items-center gap-1.5 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+              </svg>
+              <span>Hedef Belirle</span>
+            </button>
+          </div>
+
+          <!-- Bütçe Hedefi Düzenleme Alanı -->
+          <div id="budget-edit-box" class="hidden mt-4 p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20">
+            <label for="monthly-budget-input" class="block text-xs text-indigo-100 font-medium mb-1.5">Bu Ayki Bütçe Hedefiniz (₺)</label>
+            <div class="flex gap-2">
+              <input type="number" id="monthly-budget-input" step="100" min="0" placeholder="Örn: 30000"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 font-bold text-sm focus:outline-none" />
+              <button type="button" id="save-budget-btn" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs transition cursor-pointer">
+                Kaydet
+              </button>
+            </div>
+          </div>
+
+          <!-- İlerleme Çubuğu -->
+          <div class="mt-5">
+            <div class="flex justify-between text-xs font-medium text-indigo-100 mb-1.5">
+              <span>Harcama Oranı: <strong id="usage-percent-display" class="text-white">%0</strong></span>
+              <span>Hedef: <strong id="total-budget-display" class="text-white">₺0</strong></span>
+            </div>
+            <div class="w-full h-3 bg-black/25 rounded-full overflow-hidden p-0.5">
+              <div id="budget-progress-bar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Alt Özet Kutuları (Toplam Gider / Toplam Gelir) -->
+          <div class="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/15">
+            <div class="bg-white/10 rounded-2xl p-3">
+              <span class="text-[11px] text-indigo-200 block">Toplam Gider</span>
+              <span id="total-expense-display" class="text-base font-bold text-white mt-0.5 block">₺0,00</span>
+            </div>
+            <div class="bg-white/10 rounded-2xl p-3">
+              <span class="text-[11px] text-indigo-200 block">Toplam Gelir</span>
+              <span id="total-income-display" class="text-base font-bold text-emerald-300 mt-0.5 block">+₺0,00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Yeni İşlem (Harcama / Gelir) Ekleme Kartı -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Hızlı İşlem Ekle</h3>
+            <div class="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              <button type="button" id="type-expense-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white shadow-sm transition cursor-pointer">
+                Gider (-)
+              </button>
+              <button type="button" id="type-income-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 transition cursor-pointer">
+                Gelir (+)
+              </button>
+            </div>
+          </div>
+
+          <form id="transaction-form" class="space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="tx-amount" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Tutar (₺)</label>
+                <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="0,00"
+                  class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-base focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="tx-date" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Tarih</label>
+                <input type="date" id="tx-date" required
+                  class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="tx-category" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Kategori</label>
+                <select id="tx-category"
+                  class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Market/Gıda">🛒 Market / Gıda</option>
+                  <option value="Faturalar">⚡ Faturalar</option>
+                  <option value="Ulaşım">🚌 Ulaşım</option>
+                  <option value="Yeme-İçme">🍽️ Yeme - İçme</option>
+                  <option value="Eğlence">🎬 Eğlence</option>
+                  <option value="Sağlık">💊 Sağlık</option>
+                  <option value="Alışveriş">🛍️ Alışveriş</option>
+                  <option value="Maaş/Ek Gelir">💰 Maaş / Ek Gelir</option>
+                  <option value="Diğer">📌 Diğer</option>
+                </select>
+              </div>
+              <div>
+                <label for="tx-note" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Açıklama</label>
+                <input type="text" id="tx-note" maxlength="60" placeholder="Örn: Haftalık market alışverişi"
+                  class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <button type="submit" id="add-tx-btn"
+              class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              <span>Kaydı Ekle</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Son İşlemler Listesi -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Bu Ayki İşlemler</h3>
+            <span id="tx-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0 kayıt</span>
+          </div>
+
+          <div id="transactions-list" class="space-y-2.5">
+            <!-- İşlemler JS ile oluşturulacak -->
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- SAYFA 2: GÜNLÜK SORGU, TAKVİM VE KATEGORİ ANALİZİ     -->
+      <!-- ===================================================== -->
+      <section class="swipe-page p-4 space-y-5 pb-12">
+
+        <!-- Tarih Bazlı Günlük Sorgulama Kartı -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-base text-slate-900 dark:text-white">Günlük Harcama Özeti</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Tarih seçerek o günkü harcamaları inceleyin</p>
+            </div>
+            <input type="date" id="daily-filter-date"
+              class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <!-- Yatay Gün Seçme Şeridi -->
+          <div id="day-strip" class="flex gap-2 overflow-x-auto no-scrollbar py-2 my-2"></div>
+
+          <!-- Seçili Günün Özet Kutusu -->
+          <div class="mt-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+            <div class="flex items-center justify-between mb-3">
+              <span id="selected-day-title" class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Seçili Gün</span>
+              <span id="selected-day-total" class="text-base font-extrabold text-slate-900 dark:text-white">₺0,00</span>
+            </div>
+            <div id="selected-day-category-pills" class="flex flex-wrap gap-1.5 mb-3"></div>
+            <div id="selected-day-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Aylık Kategori Dağılımı Grafiği -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-sm">
+          <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Aylık Kategori Dağılımı</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Giderlerinizin kategorilere göre yüzdelik dökümü</p>
+
+          <div id="category-chart-container" class="flex flex-col sm:flex-row items-center gap-6">
+            <div class="relative w-44 h-44 shrink-0 flex items-center justify-center">
+              <svg id="donut-svg" viewBox="0 0 100 100" class="w-full h-full -rotate-90 overflow-visible"></svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span class="text-[10px] font-semibold uppercase text-slate-400">Toplam Gider</span>
+                <span id="donut-center-total" class="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">₺0</span>
+              </div>
+            </div>
+
+            <div id="category-breakdown-list" class="w-full space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- Veri Dışa Aktarma & Yedekleme Kartı -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-sm">
+          <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Yedekleme ve Rapor</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Hesabınızdaki verileri dışa aktarın veya yedekten geri yükleyin</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button type="button" id="export-csv-btn" class="py-3 px-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+              <span>CSV İndir</span>
+            </button>
+            <button type="button" id="export-json-btn" class="py-3 px-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" /></svg>
+              <span>JSON Yedek</span>
+            </button>
+            <label for="import-json-input" class="py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
+              <span>Yedek Yükle</span>
+              <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. KİMLİK DOĞRULAMA & UI ETKİLEŞİMLERİ (ANINDA ÇALIŞAN)   -->
+  <!-- ========================================================= -->
+  <script>
+    // Sekme geçişlerinin harici modül yüklemesinden etkilenmeden anında çalışması için
+    // global yardımcı nesne üzerinde tanımlanır.
+    window.ButceProAuthUI = {
+      isRegisterMode: false,
+      setMode: function (register) {
+        this.isRegisterMode = Boolean(register);
+        const tabLogin = document.getElementById('tab-login');
+        const tabRegister = document.getElementById('tab-register');
+        const fullNameWrapper = document.getElementById('fullname-field-wrapper');
+        const fullNameInput = document.getElementById('auth-fullname');
+        const passwordInput = document.getElementById('auth-password');
+        const submitText = document.getElementById('auth-submit-text');
+        const subtitle = document.getElementById('auth-subtitle');
+        const errorBox = document.getElementById('auth-error');
+        const quickSwitchBtn = document.getElementById('quick-switch-auth-btn');
+
+        if (errorBox) errorBox.classList.add('hidden');
+
+        if (this.isRegisterMode) {
+          tabRegister.className = "py-3 text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition cursor-pointer select-none";
+          tabRegister.setAttribute('aria-selected', 'true');
+          tabLogin.className = "py-3 text-sm font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer select-none";
+          tabLogin.setAttribute('aria-selected', 'false');
+
+          fullNameWrapper.classList.remove('hidden');
+          fullNameInput.required = true;
+          passwordInput.setAttribute('autocomplete', 'new-password');
+          submitText.textContent = "Hesap Oluştur ve Başla";
+          subtitle.textContent = "Yeni hesap oluşturarak bütçeni takip etmeye başla";
+          quickSwitchBtn.innerHTML = 'Zaten hesabın var mı? <span class="underline">Giriş Yap</span>';
+        } else {
+          tabLogin.className = "py-3 text-sm font-bold rounded-xl bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition cursor-pointer select-none";
+          tabLogin.setAttribute('aria-selected', 'true');
+          tabRegister.className = "py-3 text-sm font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer select-none";
+          tabRegister.setAttribute('aria-selected', 'false');
+
+          fullNameWrapper.classList.add('hidden');
+          fullNameInput.required = false;
+          passwordInput.setAttribute('autocomplete', 'current-password');
+          submitText.textContent = "Giriş Yap";
+          subtitle.textContent = "Kişisel aylık bütçe ve günlük harcama asistanın";
+          quickSwitchBtn.innerHTML = 'Hesabın yok mu? <span class="underline">Kayıt Ol</span>';
+        }
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+      const tabLogin = document.getElementById('tab-login');
+      const tabRegister = document.getElementById('tab-register');
+      const quickSwitchBtn = document.getElementById('quick-switch-auth-btn');
+      const togglePwdBtn = document.getElementById('toggle-password');
+
+      if (tabLogin) {
+        tabLogin.addEventListener('click', function (e) {
+          e.preventDefault();
+          window.ButceProAuthUI.setMode(false);
+        });
+      }
+      if (tabRegister) {
+        tabRegister.addEventListener('click', function (e) {
+          e.preventDefault();
+          window.ButceProAuthUI.setMode(true);
+        });
+      }
+      if (quickSwitchBtn) {
+        quickSwitchBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          window.ButceProAuthUI.setMode(!window.ButceProAuthUI.isRegisterMode);
+        });
+      }
+      if (togglePwdBtn) {
+        togglePwdBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          const pwd = document.getElementById('auth-password');
+          pwd.type = pwd.type === 'password' ? 'text' : 'password';
+        });
+      }
+    });
+  </script>
+
+  <!-- ========================================================= -->
+  <!-- 4. ANA UYGULAMA & HİBRİT BULUT / YEREL VERİ MOTORU        -->
+  <!-- ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      updateProfile,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      collection,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================
+    // FIREBASE & HİBRİT VERİ MOTORU YAPILANDIRMASI
+    // =========================================================
+    const defaultFirebaseConfig = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const hasInjectedConfig = typeof __firebase_config !== 'undefined';
+    const firebaseConfig = hasInjectedConfig
+      ? JSON.parse(__firebase_config)
+      : defaultFirebaseConfig;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'butcepro-cloud-v1';
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let useCloudEngine = Boolean(hasInjectedConfig || (firebaseConfig.apiKey && firebaseConfig.projectId));
+
+    if (useCloudEngine) {
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      } catch (e) {
+        console.warn("Bulut servisi başlatılamadı, yerleşik hesap motoru kullanılıyor:", e);
+        useCloudEngine = false;
+      }
+    }
+
+    // Yerleşik Güvenli Hesap & İzole Veri Deposu
+    const ACCOUNTS_STORAGE_KEY = 'butcepro_accounts_registry_v3';
+    const ACTIVE_SESSION_KEY = 'butcepro_active_session_v3';
+
+    async function hashPassword(password, salt) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(`${salt}::${password}`);
+      if (window.crypto && window.crypto.subtle) {
+        const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(hashBuffer))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      let hash = 0;
+      const str = `${salt}::${password}`;
+      for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) - hash) + str.charCodeAt(i);
+        hash |= 0;
+      }
+      return String(hash);
+    }
+
+    function getRegisteredAccounts() {
+      try {
+        return JSON.parse(localStorage.getItem(ACCOUNTS_STORAGE_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function saveRegisteredAccounts(accounts) {
+      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+    }
+
+    function getUserStorageKey(uid) {
+      return `butcepro_vault_${uid}`;
+    }
+
+    function loadVaultData(uid) {
+      try {
+        const raw = localStorage.getItem(getUserStorageKey(uid));
+        return raw ? JSON.parse(raw) : { transactions: [], budgets: {} };
+      } catch {
+        return { transactions: [], budgets: {} };
+      }
+    }
+
+    function saveVaultData(uid, data) {
+      localStorage.setItem(getUserStorageKey(uid), JSON.stringify(data));
+    }
+
+    // =========================================================
+    // SABİTLER & UYGULAMA DURUMU
+    // =========================================================
+    const CATEGORIES = {
+      "Market/Gıda":   { icon: "🛒", color: "#10b981" },
+      "Faturalar":     { icon: "⚡", color: "#ef4444" },
+      "Ulaşım":        { icon: "🚌", color: "#3b82f6" },
+      "Yeme-İçme":     { icon: "🍽️", color: "#f59e0b" },
+      "Eğlence":       { icon: "🎬", color: "#ec4899" },
+      "Sağlık":        { icon: "💊", color: "#14b8a6" },
+      "Alışveriş":     { icon: "🛍️", color: "#8b5cf6" },
+      "Maaş/Ek Gelir": { icon: "💰", color: "#22c55e" },
+      "Diğer":         { icon: "📌", color: "#64748b" }
+    };
+
+    const MONTH_NAMES_TR = [
+      "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+      "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+    ];
+
+    let currentUser = null;
+    let txType = "expense";
+
+    const today = new Date();
+    let selectedYear = today.getFullYear();
+    let selectedMonth = today.getMonth();
+    let selectedFilterDate = formatDateISO(today);
+
+    let allTransactions = [];
+    let monthlyBudgets = {};
+    let unsubTransactions = null;
+    let unsubBudgets = null;
+
+    // Varsayılan tarih alanlarını doldur
+    document.getElementById('tx-date').value = selectedFilterDate;
+    document.getElementById('daily-filter-date').value = selectedFilterDate;
+
+    // =========================================================
+    // YARDIMCI FONKSİYONLAR
+    // =========================================================
+    function formatDateISO(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getMonthKey(year, monthIndex) {
+      return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    }
+
+    function formatCurrency(amount) {
+      return new Intl.NumberFormat('tr-TR', {
+        style: 'currency',
+        currency: 'TRY',
+        minimumFractionDigits: 2
+      }).format(amount || 0);
+    }
+
+    function formatDateTR(isoStr) {
+      if (!isoStr) return "";
+      const [y, m, d] = isoStr.split('-');
+      return `${parseInt(d, 10)} ${MONTH_NAMES_TR[parseInt(m, 10) - 1]} ${y}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 dark:bg-slate-800 text-white border border-slate-700'
+      };
+      toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold text-center transition-all duration-300 opacity-100`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function showConfirmModal(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          resolve(result);
+        };
+
+        document.getElementById('confirm-cancel').onclick = () => cleanup(false);
+        document.getElementById('confirm-ok').onclick = () => cleanup(true);
+      });
+    }
+
+    function mapAuthErrorTR(code) {
+      switch (code) {
+        case 'auth/invalid-email':
+          return 'Lütfen geçerli bir e-posta adresi girin.';
+        case 'auth/missing-fullname':
+          return 'Lütfen adınızı ve soyadınızı girin.';
+        case 'auth/user-not-found':
+        case 'auth/wrong-password':
+        case 'auth/invalid-credential':
+          return 'E-posta adresi veya şifre hatalı.';
+        case 'auth/email-already-in-use':
+          return 'Bu e-posta adresi zaten kayıtlı. Giriş Yap sekmesini kullanabilirsiniz.';
+        case 'auth/weak-password':
+          return 'Şifreniz en az 6 karakter uzunluğunda olmalıdır.';
+        case 'auth/too-many-requests':
+          return 'Çok fazla başarısız deneme yapıldı. Lütfen biraz bekleyin.';
+        case 'auth/network-request-failed':
+          return 'İnternet bağlantınızı kontrol edin.';
+        default:
+          return 'İşlem tamamlanamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin.';
+      }
+    }
+
+    function isCloudFallbackError(code) {
+      return [
+        'auth/operation-not-allowed',
+        'auth/configuration-not-found',
+        'auth/invalid-api-key',
+        'auth/api-key-not-valid.-please-pass-a-valid-api-key.',
+        'auth/app-not-authorized',
+        'auth/unauthorized-domain'
+      ].includes(code);
+    }
+
+    // =========================================================
+    // KİMLİK DOĞRULAMA İŞLEMLERİ
+    // =========================================================
+    const authScreen = document.getElementById('auth-screen');
+    const appScreen = document.getElementById('app-screen');
+    const authForm = document.getElementById('auth-form');
+    const authErrorBox = document.getElementById('auth-error');
+    const authErrorText = document.getElementById('auth-error-text');
+    const authSpinner = document.getElementById('auth-spinner');
+    const authSubmitBtn = document.getElementById('auth-submit-btn');
+
+    function activateUserSession(user, engineMode) {
+      currentUser = user;
+      authScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+      appScreen.classList.add('flex');
+
+      const displayLabel = user.displayName
+        ? `${user.displayName} (${user.email})`
+        : (user.email || 'Kayıtlı Kullanıcı');
+      document.getElementById('user-display-label').textContent = displayLabel;
+
+      const syncBadge = document.getElementById('sync-badge');
+      if (engineMode === 'cloud') {
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Bulut Aktif`;
+        initCloudListeners(user.uid);
+      } else {
+        syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span> Hesap Aktif`;
+        const vault = loadVaultData(user.uid);
+        allTransactions = (vault.transactions || []).sort((a, b) => {
+          if (b.date !== a.date) return b.date.localeCompare(a.date);
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        monthlyBudgets = vault.budgets || {};
+        renderAll();
+      }
+    }
+
+    function clearUserSessionUI() {
+      currentUser = null;
+      appScreen.classList.add('hidden');
+      appScreen.classList.remove('flex');
+      authScreen.classList.remove('hidden');
+      allTransactions = [];
+      monthlyBudgets = {};
+    }
+
+    async function registerWithLocalVault(fullName, email, password, remember) {
+      const cleanName = fullName.trim();
+      const cleanEmail = email.trim().toLowerCase();
+
+      if (!cleanName) throw { code: 'auth/missing-fullname' };
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw { code: 'auth/invalid-email' };
+      if (!password || password.length < 6) throw { code: 'auth/weak-password' };
+
+      const accounts = getRegisteredAccounts();
+      if (accounts[cleanEmail]) {
+        throw { code: 'auth/email-already-in-use' };
+      }
+
+      const uid = 'usr_' + btoa(unescape(encodeURIComponent(cleanEmail))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 28);
+      const salt = Math.random().toString(36).slice(2, 14);
+      const pwdHash = await hashPassword(password, salt);
+
+      accounts[cleanEmail] = {
+        uid,
+        displayName: cleanName,
+        email: cleanEmail,
+        salt,
+        pwdHash,
+        createdAt: Date.now()
+      };
+      saveRegisteredAccounts(accounts);
+
+      const sessionObj = { uid, displayName: cleanName, email: cleanEmail, isLocal: true };
+      if (remember) {
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionObj));
+      } else {
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionObj));
+      }
+      return sessionObj;
+    }
+
+    async function loginWithLocalVault(email, password, remember) {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) throw { code: 'auth/invalid-email' };
+
+      const accounts = getRegisteredAccounts();
+      const record = accounts[cleanEmail];
+      if (!record) {
+        throw { code: 'auth/user-not-found' };
+      }
+
+      const pwdHash = await hashPassword(password, record.salt);
+      if (pwdHash !== record.pwdHash) {
+        throw { code: 'auth/wrong-password' };
+      }
+
+      const sessionObj = {
+        uid: record.uid,
+        displayName: record.displayName || '',
+        email: record.email,
+        isLocal: true
+      };
+      if (remember) {
+        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionObj));
+      } else {
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(sessionObj));
+      }
+      return sessionObj;
+    }
+
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const isRegister = window.ButceProAuthUI.isRegisterMode;
+      const fullName = document.getElementById('auth-fullname').value.trim();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const password = document.getElementById('auth-password').value;
+      const remember = document.getElementById('remember-me').checked;
+
+      authErrorBox.classList.add('hidden');
+      authSubmitBtn.disabled = true;
+      authSpinner.classList.remove('hidden');
+
+      try {
+        if (isRegister && !fullName) {
+          throw { code: 'auth/missing-fullname' };
+        }
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw { code: 'auth/invalid-email' };
+        }
+        if (!password || password.length < 6) {
+          throw { code: 'auth/weak-password' };
+        }
+
+        if (useCloudEngine && auth) {
+          try {
+            if (isRegister) {
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
+              if (fullName) {
+                await updateProfile(cred.user, { displayName: fullName });
+              }
+              authForm.reset();
+              showToast('Hesabınız oluşturuldu, hoş geldiniz!', 'success');
+              return;
+            } else {
+              await signInWithEmailAndPassword(auth, email, password);
+              authForm.reset();
+              showToast('Tekrar hoş geldiniz!', 'success');
+              return;
+            }
+          } catch (cloudErr) {
+            if (isCloudFallbackError(cloudErr.code)) {
+              useCloudEngine = false;
+            } else {
+              throw cloudErr;
+            }
+          }
+        }
+
+        const sessionUser = isRegister
+          ? await registerWithLocalVault(fullName, email, password, remember)
+          : await loginWithLocalVault(email, password, remember);
+
+        authForm.reset();
+        showToast(isRegister ? 'Hesabınız başarıyla oluşturuldu!' : 'Tekrar hoş geldiniz!', 'success');
+        activateUserSession(sessionUser, 'local');
+      } catch (err) {
+        authErrorText.textContent = mapAuthErrorTR(err.code);
+        authErrorBox.classList.remove('hidden');
+      } finally {
+        authSubmitBtn.disabled = false;
+        authSpinner.classList.add('hidden');
+      }
+    });
+
+    // Çıkış Yap
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      try {
+        if (unsubTransactions) unsubTransactions();
+        if (unsubBudgets) unsubBudgets();
+        localStorage.removeItem(ACTIVE_SESSION_KEY);
+        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+        if (auth && auth.currentUser) {
+          await signOut(auth);
+        }
+        clearUserSessionUI();
+        showToast('Oturum kapatıldı. Verileriniz güvende.', 'info');
+      } catch {
+        showToast('Çıkış yapılırken bir sorun oluştu.', 'error');
+      }
+    });
+
+    // Sayfa açılışında mevcut oturumu kontrol et
+    function restoreSavedLocalSession() {
+      const raw = localStorage.getItem(ACTIVE_SESSION_KEY) || sessionStorage.getItem(ACTIVE_SESSION_KEY);
+      if (!raw) return false;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.uid) {
+          activateUserSession(parsed, 'local');
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    if (useCloudEngine && auth) {
+      onAuthStateChanged(auth, (user) => {
+        if (user && !user.isAnonymous) {
+          activateUserSession(user, 'cloud');
+        } else if (!restoreSavedLocalSession()) {
+          clearUserSessionUI();
+        }
+      });
+    } else if (!restoreSavedLocalSession()) {
+      clearUserSessionUI();
+    }
+
+    function initCloudListeners(uid) {
+      if (!uid || !db) return;
+      if (unsubTransactions) unsubTransactions();
+      if (unsubBudgets) unsubBudgets();
+
+      const txColRef = collection(db, 'artifacts', appId, 'users', uid, 'transactions');
+      unsubTransactions = onSnapshot(txColRef, (snapshot) => {
+        const items = [];
+        snapshot.forEach((docSnap) => {
+          items.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        items.sort((a, b) => {
+          if (b.date !== a.date) return b.date.localeCompare(a.date);
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        allTransactions = items;
+        renderAll();
+      }, (error) => {
+        console.error("İşlem senkronizasyon hatası:", error);
+      });
+
+      const budgetsColRef = collection(db, 'artifacts', appId, 'users', uid, 'budgets');
+      unsubBudgets = onSnapshot(budgetsColRef, (snapshot) => {
+        const map = {};
+        snapshot.forEach((docSnap) => {
+          map[docSnap.id] = Number(docSnap.data().amount || 0);
+        });
+        monthlyBudgets = map;
+        renderAll();
+      }, (error) => {
+        console.error("Bütçe senkronizasyon hatası:", error);
+      });
+    }
+
+    // =========================================================
+    // BÜTÇE & İŞLEM YÖNETİMİ
+    // =========================================================
+    document.getElementById('edit-budget-btn').addEventListener('click', () => {
+      const box = document.getElementById('budget-edit-box');
+      box.classList.toggle('hidden');
+      const mKey = getMonthKey(selectedYear, selectedMonth);
+      document.getElementById('monthly-budget-input').value = monthlyBudgets[mKey] || '';
+      document.getElementById('monthly-budget-input').focus();
+    });
+
+    document.getElementById('save-budget-btn').addEventListener('click', async () => {
+      if (!currentUser) return;
+      const val = parseFloat(document.getElementById('monthly-budget-input').value);
+      if (isNaN(val) || val < 0) {
+        showToast('Lütfen geçerli bir bütçe tutarı girin.', 'error');
+        return;
+      }
+      const mKey = getMonthKey(selectedYear, selectedMonth);
+      try {
+        if (!currentUser.isLocal && db) {
+          const budgetDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'budgets', mKey);
+          await setDoc(budgetDocRef, { amount: val, updatedAt: Date.now() });
+        } else {
+          monthlyBudgets[mKey] = val;
+          saveVaultData(currentUser.uid, { transactions: allTransactions, budgets: monthlyBudgets });
+          renderAll();
+        }
+        document.getElementById('budget-edit-box').classList.add('hidden');
+        showToast('Aylık bütçe hedefi kaydedildi.', 'success');
+      } catch {
+        showToast('Bütçe hedefi kaydedilemedi.', 'error');
+      }
+    });
+
+    // Gider / Gelir Seçimi
+    const typeExpenseBtn = document.getElementById('type-expense-btn');
+    const typeIncomeBtn = document.getElementById('type-income-btn');
+    const categorySelect = document.getElementById('tx-category');
+
+    typeExpenseBtn.addEventListener('click', () => {
+      txType = 'expense';
+      typeExpenseBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white shadow-sm transition cursor-pointer";
+      typeIncomeBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 transition cursor-pointer";
+      if (categorySelect.value === 'Maaş/Ek Gelir') {
+        categorySelect.value = 'Market/Gıda';
+      }
+    });
+
+    typeIncomeBtn.addEventListener('click', () => {
+      txType = 'income';
+      typeIncomeBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white shadow-sm transition cursor-pointer";
+      typeExpenseBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 transition cursor-pointer";
+      categorySelect.value = 'Maaş/Ek Gelir';
+    });
+
+    // Yeni İşlem Ekle
+    document.getElementById('transaction-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const amount = parseFloat(document.getElementById('tx-amount').value);
+      const date = document.getElementById('tx-date').value;
+      const category = categorySelect.value;
+      const note = document.getElementById('tx-note').value.trim() || category;
+
+      if (isNaN(amount) || amount <= 0 || !date) {
+        showToast('Lütfen tutar ve tarih alanlarını doldurun.', 'error');
+        return;
+      }
+
+      const addBtn = document.getElementById('add-tx-btn');
+      addBtn.disabled = true;
+
+      try {
+        const payload = {
+          type: txType,
+          amount: amount,
+          date: date,
+          category: category,
+          note: note,
+          createdAt: Date.now()
+        };
+
+        if (!currentUser.isLocal && db) {
+          const txColRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions');
+          await addDoc(txColRef, payload);
+        } else {
+          const newRecord = {
+            id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            ...payload
+          };
+          allTransactions.unshift(newRecord);
+          allTransactions.sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          });
+          saveVaultData(currentUser.uid, { transactions: allTransactions, budgets: monthlyBudgets });
+        }
+
+        document.getElementById('tx-amount').value = '';
+        document.getElementById('tx-note').value = '';
+
+        const [y, m] = date.split('-');
+        selectedYear = parseInt(y, 10);
+        selectedMonth = parseInt(m, 10) - 1;
+        selectedFilterDate = date;
+
+        showToast('İşlem hesabınıza kaydedildi!', 'success');
+        renderAll();
+      } catch {
+        showToast('Kayıt eklenirken bir sorun oluştu.', 'error');
+      } finally {
+        addBtn.disabled = false;
+      }
+    });
+
+    // İşlem Düzenleme Modalı
+    const editTxModal = document.getElementById('edit-tx-modal');
+    function openEditModal(tx) {
+      document.getElementById('edit-tx-id').value = tx.id;
+      document.getElementById('edit-tx-type').value = tx.type;
+      document.getElementById('edit-tx-amount').value = tx.amount;
+      document.getElementById('edit-tx-category').value = tx.category;
+      document.getElementById('edit-tx-date').value = tx.date;
+      document.getElementById('edit-tx-note').value = tx.note;
+      editTxModal.classList.remove('hidden');
+      editTxModal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      editTxModal.classList.add('hidden');
+      editTxModal.classList.remove('flex');
+    }
+
+    document.getElementById('close-edit-modal').addEventListener('click', closeEditModal);
+    document.getElementById('cancel-edit-btn').addEventListener('click', closeEditModal);
+
+    document.getElementById('edit-tx-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const id = document.getElementById('edit-tx-id').value;
+      const updatedFields = {
+        type: document.getElementById('edit-tx-type').value,
+        amount: parseFloat(document.getElementById('edit-tx-amount').value),
+        category: document.getElementById('edit-tx-category').value,
+        date: document.getElementById('edit-tx-date').value,
+        note: document.getElementById('edit-tx-note').value.trim() || document.getElementById('edit-tx-category').value
+      };
+
+      if (isNaN(updatedFields.amount) || updatedFields.amount <= 0 || !updatedFields.date) {
+        showToast('Geçerli bir tutar ve tarih girin.', 'error');
+        return;
+      }
+
+      try {
+        if (!currentUser.isLocal && db) {
+          const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions', id);
+          await updateDoc(docRef, updatedFields);
+        } else {
+          const idx = allTransactions.findIndex(item => item.id === id);
+          if (idx !== -1) {
+            allTransactions[idx] = { ...allTransactions[idx], ...updatedFields };
+            allTransactions.sort((a, b) => {
+              if (b.date !== a.date) return b.date.localeCompare(a.date);
+              return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+            saveVaultData(currentUser.uid, { transactions: allTransactions, budgets: monthlyBudgets });
+            renderAll();
+          }
+        }
+        closeEditModal();
+        showToast('Kayıt güncellendi.', 'success');
+      } catch {
+        showToast('Güncelleme başarısız oldu.', 'error');
+      }
+    });
+
+    // İşlem Silme
+    async function deleteTransaction(id) {
+      if (!currentUser) return;
+      const confirmed = await showConfirmModal('Kaydı Sil', 'Bu gelir/gider kaydını kalıcı olarak silmek istiyor musunuz?');
+      if (!confirmed) return;
+
+      try {
+        if (!currentUser.isLocal && db) {
+          const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions', id);
+          await deleteDoc(docRef);
+        } else {
+          allTransactions = allTransactions.filter(tx => tx.id !== id);
+          saveVaultData(currentUser.uid, { transactions: allTransactions, budgets: monthlyBudgets });
+          renderAll();
+        }
+        showToast('Kayıt silindi.', 'info');
+      } catch {
+        showToast('Silme işlemi tamamlanamadı.', 'error');
+      }
+    }
+
+    // =========================================================
+    // ARAYÜZ RENDER FONKSİYONLARI
+    // =========================================================
+    function renderAll() {
+      const mKey = getMonthKey(selectedYear, selectedMonth);
+      document.getElementById('current-month-label').textContent = `${MONTH_NAMES_TR[selectedMonth]} ${selectedYear}`;
+
+      const monthTx = allTransactions.filter(tx => tx.date && tx.date.startsWith(mKey));
+      const expenses = monthTx.filter(tx => tx.type === 'expense');
+      const incomes = monthTx.filter(tx => tx.type === 'income');
+
+      const totalExpense = expenses.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+      const totalIncome = incomes.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+      const baseBudget = monthlyBudgets[mKey] || 0;
+      const effectiveBudget = baseBudget + totalIncome;
+      const remaining = effectiveBudget - totalExpense;
+
+      document.getElementById('remaining-budget-display').textContent = formatCurrency(remaining);
+      document.getElementById('total-budget-display').textContent = formatCurrency(baseBudget);
+      document.getElementById('total-expense-display').textContent = formatCurrency(totalExpense);
+      document.getElementById('total-income-display').textContent = `+${formatCurrency(totalIncome)}`;
+
+      const usagePercent = effectiveBudget > 0
+        ? Math.min(100, Math.round((totalExpense / effectiveBudget) * 100))
+        : (totalExpense > 0 ? 100 : 0);
+      document.getElementById('usage-percent-display').textContent = `%${usagePercent}`;
+
+      const progressBar = document.getElementById('budget-progress-bar');
+      progressBar.style.width = `${usagePercent}%`;
+      if (usagePercent >= 90) {
+        progressBar.className = "h-full rounded-full bg-rose-400 transition-all duration-500";
+      } else if (usagePercent >= 70) {
+        progressBar.className = "h-full rounded-full bg-amber-300 transition-all duration-500";
+      } else {
+        progressBar.className = "h-full rounded-full bg-emerald-400 transition-all duration-500";
+      }
+
+      renderTransactionsList(monthTx);
+      renderDayStripAndDailyView(monthTx);
+      renderCategoryAnalytics(expenses, totalExpense);
+    }
+
+    function renderTransactionsList(monthTx) {
+      const listEl = document.getElementById('transactions-list');
+      document.getElementById('tx-count-badge').textContent = `${monthTx.length} kayıt`;
+
+      if (monthTx.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-8 px-4">
+            <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Bu ay için henüz bir işlem kaydı bulunmuyor.</p>
+            <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">Yukarıdaki formdan ilk gelir veya harcamanızı ekleyebilirsiniz.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      monthTx.forEach(tx => {
+        const catMeta = CATEGORIES[tx.category] || CATEGORIES["Diğer"];
+        const isInc = tx.type === 'income';
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition";
+
+        row.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 bg-white dark:bg-slate-900 shadow-sm">
+              ${catMeta.icon}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">${escapeHTML(tx.note)}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHTML(tx.category)} • ${formatDateTR(tx.date)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-sm font-bold mr-1 ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}">
+              ${isInc ? '+' : '-'}${formatCurrency(tx.amount)}
+            </span>
+            <button type="button" data-edit-id="${tx.id}" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition cursor-pointer" aria-label="Düzenle">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+              </svg>
+            </button>
+            <button type="button" data-del-id="${tx.id}" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition cursor-pointer" aria-label="Sil">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+              </svg>
+            </button>
+          </div>
+        `;
+        row.querySelector('[data-edit-id]').addEventListener('click', () => openEditModal(tx));
+        row.querySelector('[data-del-id]').addEventListener('click', () => deleteTransaction(tx.id));
+        listEl.appendChild(row);
+      });
+    }
+
+    function renderDayStripAndDailyView(monthTx) {
+      const daysInMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+      const stripEl = document.getElementById('day-strip');
+      stripEl.innerHTML = '';
+
+      const mKey = getMonthKey(selectedYear, selectedMonth);
+      if (!selectedFilterDate.startsWith(mKey)) {
+        const defaultDay = (today.getFullYear() === selectedYear && today.getMonth() === selectedMonth)
+          ? String(today.getDate()).padStart(2, '0')
+          : '01';
+        selectedFilterDate = `${mKey}-${defaultDay}`;
+      }
+      document.getElementById('daily-filter-date').value = selectedFilterDate;
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dStr = `${mKey}-${String(d).padStart(2, '0')}`;
+        const hasTx = monthTx.some(tx => tx.date === dStr);
+        const isSelected = dStr === selectedFilterDate;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `flex flex-col items-center justify-center min-w-[44px] h-14 rounded-2xl text-xs font-bold transition shrink-0 border cursor-pointer ${
+          isSelected
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/25'
+            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/70 dark:border-slate-700'
+        }`;
+        btn.innerHTML = `
+          <span class="text-[10px] opacity-75">${MONTH_NAMES_TR[selectedMonth].slice(0, 3)}</span>
+          <span class="text-sm mt-0.5">${d}</span>
+          <span class="w-1.5 h-1.5 rounded-full mt-0.5 ${hasTx ? (isSelected ? 'bg-white' : 'bg-indigo-500') : 'bg-transparent'}"></span>
+        `;
+        btn.addEventListener('click', () => {
+          selectedFilterDate = dStr;
+          renderDayStripAndDailyView(monthTx);
+        });
+        stripEl.appendChild(btn);
+      }
+
+      const dayTx = allTransactions.filter(tx => tx.date === selectedFilterDate);
+      const dayExpenses = dayTx.filter(tx => tx.type === 'expense');
+      const dayExpenseTotal = dayExpenses.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+
+      document.getElementById('selected-day-title').textContent = formatDateTR(selectedFilterDate);
+      document.getElementById('selected-day-total').textContent = formatCurrency(dayExpenseTotal);
+
+      // Seçili günün kategori özeti etiketleri
+      const pillsEl = document.getElementById('selected-day-category-pills');
+      const dayCatTotals = {};
+      dayExpenses.forEach(tx => {
+        dayCatTotals[tx.category] = (dayCatTotals[tx.category] || 0) + Number(tx.amount || 0);
+      });
+      const pillEntries = Object.entries(dayCatTotals);
+      if (pillEntries.length > 0) {
+        pillsEl.innerHTML = pillEntries.map(([cat, sum]) => {
+          const meta = CATEGORIES[cat] || CATEGORIES["Diğer"];
+          return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">${meta.icon} ${escapeHTML(cat)}: ${formatCurrency(sum)}</span>`;
+        }).join('');
+      } else {
+        pillsEl.innerHTML = '';
+      }
+
+      const dayListEl = document.getElementById('selected-day-list');
+      if (dayTx.length === 0) {
+        dayListEl.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 py-2">Bu tarihte kayıtlı işlem bulunmuyor.</p>`;
+      } else {
+        dayListEl.innerHTML = dayTx.map(tx => {
+          const catMeta = CATEGORIES[tx.category] || CATEGORIES["Diğer"];
+          const isInc = tx.type === 'income';
+          return `
+            <div class="flex items-center justify-between py-2 border-b last:border-b-0 border-slate-200/60 dark:border-slate-700/60">
+              <div class="flex items-center gap-2 min-w-0">
+                <span>${catMeta.icon}</span>
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">${escapeHTML(tx.note)}</span>
+              </div>
+              <span class="text-xs font-bold ${isInc ? 'text-emerald-600' : 'text-slate-900 dark:text-white'} shrink-0">
+                ${isInc ? '+' : '-'}${formatCurrency(tx.amount)}
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderCategoryAnalytics(expenses, totalExpense) {
+      const svgEl = document.getElementById('donut-svg');
+      const breakdownEl = document.getElementById('category-breakdown-list');
+      document.getElementById('donut-center-total').textContent = formatCurrency(totalExpense);
+
+      if (expenses.length === 0 || totalExpense <= 0) {
+        svgEl.innerHTML = `<circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" stroke-width="12" class="text-slate-200 dark:text-slate-800" />`;
+        breakdownEl.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 text-center sm:text-left">Grafik oluşturmak için bu aya gider kaydı ekleyin.</p>`;
+        return;
+      }
+
+      const totalsMap = {};
+      expenses.forEach(tx => {
+        totalsMap[tx.category] = (totalsMap[tx.category] || 0) + Number(tx.amount || 0);
+      });
+
+      const sortedCats = Object.entries(totalsMap).sort((a, b) => b[1] - a[1]);
+      const radius = 38;
+      const circumference = 2 * Math.PI * radius;
+      let accumulatedPercent = 0;
+
+      svgEl.innerHTML = '';
+      breakdownEl.innerHTML = '';
+
+      sortedCats.forEach(([catName, amount]) => {
+        const percent = (amount / totalExpense) * 100;
+        const catMeta = CATEGORIES[catName] || CATEGORIES["Diğer"];
+        const strokeDasharray = `${(percent / 100) * circumference} ${circumference}`;
+        const strokeDashoffset = -((accumulatedPercent / 100) * circumference);
+        accumulatedPercent += percent;
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", "50");
+        circle.setAttribute("cy", "50");
+        circle.setAttribute("r", String(radius));
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", catMeta.color);
+        circle.setAttribute("stroke-width", "12");
+        circle.setAttribute("stroke-dasharray", strokeDasharray);
+        circle.setAttribute("stroke-dashoffset", String(strokeDashoffset));
+        svgEl.appendChild(circle);
+
+        const item = document.createElement('div');
+        item.innerHTML = `
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${catMeta.color}"></span>
+              ${catMeta.icon} ${escapeHTML(catName)}
+            </span>
+            <span class="font-bold text-slate-900 dark:text-white">${formatCurrency(amount)} <span class="text-slate-400 font-normal">(%${Math.round(percent)})</span></span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full" style="width:${percent}%; background:${catMeta.color}"></div>
+          </div>
+        `;
+        breakdownEl.appendChild(item);
+      });
+    }
+
+    // =========================================================
+    // NAVİGASYON, AY DEĞİŞTİRME & YEDEKLEME
+    // =========================================================
+    const swipeContainer = document.getElementById('swipe-container');
+    const navPage1 = document.getElementById('nav-page-1');
+    const navPage2 = document.getElementById('nav-page-2');
+
+    function updatePageTabs(pageIndex) {
+      if (pageIndex === 0) {
+        navPage1.className = "flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition truncate cursor-pointer";
+        navPage2.className = "flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition truncate cursor-pointer";
+      } else {
+        navPage2.className = "flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition truncate cursor-pointer";
+        navPage1.className = "flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition truncate cursor-pointer";
+      }
+    }
+
+    navPage1.addEventListener('click', () => {
+      swipeContainer.scrollTo({ left: 0, behavior: 'smooth' });
+      updatePageTabs(0);
+    });
+
+    navPage2.addEventListener('click', () => {
+      swipeContainer.scrollTo({ left: swipeContainer.clientWidth, behavior: 'smooth' });
+      updatePageTabs(1);
+    });
+
+    swipeContainer.addEventListener('scroll', () => {
+      const idx = Math.round(swipeContainer.scrollLeft / Math.max(1, swipeContainer.clientWidth));
+      updatePageTabs(idx);
+    }, { passive: true });
+
+    document.getElementById('prev-month-btn').addEventListener('click', () => {
+      selectedMonth--;
+      if (selectedMonth < 0) {
+        selectedMonth = 11;
+        selectedYear--;
+      }
+      renderAll();
+    });
+
+    document.getElementById('next-month-btn').addEventListener('click', () => {
+      selectedMonth++;
+      if (selectedMonth > 11) {
+        selectedMonth = 0;
+        selectedYear++;
+      }
+      renderAll();
+    });
+
+    document.getElementById('daily-filter-date').addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      selectedFilterDate = e.target.value;
+      const [y, m] = selectedFilterDate.split('-');
+      selectedYear = parseInt(y, 10);
+      selectedMonth = parseInt(m, 10) - 1;
+      renderAll();
+    });
+
+    // CSV Dışa Aktar
+    document.getElementById('export-csv-btn').addEventListener('click', () => {
+      const mKey = getMonthKey(selectedYear, selectedMonth);
+      const monthTx = allTransactions.filter(tx => tx.date && tx.date.startsWith(mKey));
+      if (monthTx.length === 0) {
+        showToast('Dışa aktarılacak işlem kaydı bulunamadı.', 'error');
+        return;
+      }
+      const rows = [['Tarih', 'Tür', 'Kategori', 'Açıklama', 'Tutar (TRY)']];
+      monthTx.forEach(tx => {
+        rows.push([
+          tx.date,
+          tx.type === 'income' ? 'Gelir' : 'Gider',
+          `"${String(tx.category).replace(/"/g, '""')}"`,
+          `"${String(tx.note).replace(/"/g, '""')}"`,
+          tx.amount
+        ]);
+      });
+      const csvContent = "\uFEFF" + rows.map(r => r.join(';')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ButcePro_${mKey}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV raporu indirildi.', 'success');
+    });
+
+    // JSON Yedek Al
+    document.getElementById('export-json-btn').addEventListener('click', () => {
+      const payload = {
+        app: 'BütçePro',
+        exportedAt: new Date().toISOString(),
+        userEmail: currentUser?.email || '',
+        budgets: monthlyBudgets,
+        transactions: allTransactions
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ButcePro_Yedek_${formatDateISO(new Date())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON yedeği indirildi.', 'success');
+    });
+
+    // JSON Yedekten Geri Yükle
+    document.getElementById('import-json-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !currentUser) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!Array.isArray(parsed.transactions)) {
+          throw new Error('Geçersiz yedek dosyası');
+        }
+
+        const importedTx = parsed.transactions;
+        const importedBudgets = parsed.budgets || {};
+
+        if (!currentUser.isLocal && db) {
+          for (const [mKey, amt] of Object.entries(importedBudgets)) {
+            await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'budgets', mKey), {
+              amount: Number(amt || 0),
+              updatedAt: Date.now()
+            });
+          }
+          for (const tx of importedTx) {
+            await addDoc(collection(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions'), {
+              type: tx.type || 'expense',
+              amount: Number(tx.amount || 0),
+              date: tx.date || formatDateISO(new Date()),
+              category: tx.category || 'Diğer',
+              note: tx.note || tx.category || 'İşlem',
+              createdAt: tx.createdAt || Date.now()
+            });
+          }
+        } else {
+          monthlyBudgets = { ...monthlyBudgets, ...importedBudgets };
+          const existingIds = new Set(allTransactions.map(t => t.id));
+          importedTx.forEach(tx => {
+            const id = tx.id && !existingIds.has(tx.id)
+              ? tx.id
+              : 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+            allTransactions.push({ ...tx, id });
+          });
+          allTransactions.sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.createdAt || 0) - (a.createdAt || 0);
+          });
+          saveVaultData(currentUser.uid, { transactions: allTransactions, budgets: monthlyBudgets });
+          renderAll();
+        }
+        showToast('Yedek verileri hesabınıza başarıyla yüklendi!', 'success');
+      } catch {
+        showToast('Yedek dosyası okunamadı. Lütfen geçerli bir BütçePro JSON dosyası seçin.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+  </script>
+</body>
+</html>
